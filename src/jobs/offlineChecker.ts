@@ -11,12 +11,12 @@ export const startOfflineChecker = () => {
     try {
       await client.query('BEGIN');
       
-      // 1. Find and update all GPS Devices that haven't pinged in 2 minutes
+      // 1. Find and update all GPS Devices that haven't pinged in 1 minute
       const deviceQuery = `
         UPDATE "GpsDevice" 
         SET status = 'INACTIVE', "updatedAt" = NOW() 
         WHERE status = 'ACTIVE' 
-        AND ("lastSeen" < NOW() - INTERVAL '2 minutes' OR "lastSeen" IS NULL)
+        AND ("lastSeen" < NOW() - INTERVAL '1 minute' OR "lastSeen" IS NULL)
         RETURNING imei, "companyId", id
       `;
       const devRes = await client.query(deviceQuery);
@@ -130,5 +130,5 @@ export const startOfflineChecker = () => {
     } finally {
       client.release();
     }
-  }, 30000); // 30 seconds
+  }, 10000); // 10 seconds
 };

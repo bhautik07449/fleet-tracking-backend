@@ -19,6 +19,13 @@ export const processLocationUpdate = async (data: any) => {
     return null;
   }
 
+  // Geographic boundary check: Restrict updates only to coordinates inside/near India
+  // Bounding box for India: Latitude [8.0, 38.0], Longitude [68.0, 98.0]
+  if (data.latitude < 8.0 || data.latitude > 38.0 || data.longitude < 68.0 || data.longitude > 98.0) {
+    console.warn(`[Location Service] Blocked coordinate (${data.latitude}, ${data.longitude}) outside India bounding box for IMEI ${data.imei}.`);
+    return null;
+  }
+
   const client = await pool.connect();
   
   try {

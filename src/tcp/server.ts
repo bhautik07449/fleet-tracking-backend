@@ -78,10 +78,10 @@ export const startTcpServer = () => {
           const imei = connectedDevices.get(socket);
           if (imei) touchDeviceLastSeen(imei);
 
-          if (e.event && (e.event.number === 36 || e.event.number === 38 || e.event.number === 34)) {
-            console.log(`[TCP] PT06 LBS/Extended Location packet received (Protocol: 0x${e.event.number.toString(16)})`);
+          if (e.event && (e.event.number === 38 || e.event.number === 34)) {
+            console.log(`[TCP] PT06 Extended Location/Alarm packet received (Protocol: 0x${e.event.number.toString(16)})`);
             
-            // Attempt manual coordinate extraction from 0x24 / 0x26 extended packets
+            // Attempt manual coordinate extraction from 0x22 / 0x26 extended packets
             try {
               if (data.length >= 22 && imei) {
                 const rawLat = data.readUInt32BE(11);
