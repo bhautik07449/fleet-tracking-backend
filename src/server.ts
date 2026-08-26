@@ -16,6 +16,140 @@ initSocketServer(server);
 const runStartupMigrations = async () => {
   console.log('[DB] Running automatic database migrations...');
   try {
+    // 0. Ensure Enums & Core Base Tables exist if fresh database instance
+    await pool.query(`
+      DO $$ BEGIN
+        CREATE TYPE "RoleEnum" AS ENUM ('SUPER_ADMIN', 'COMPANY_OWNER', 'MANAGER', 'DRIVER', 'BOOKING_AGENT');
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        CREATE TYPE "VehicleStatus" AS ENUM ('RUNNING', 'STOPPED', 'OFFLINE', 'Moving', 'Idle', 'Inactive', 'No data', 'Overspeed');
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        CREATE TYPE "DeviceStatus" AS ENUM ('ACTIVE', 'INACTIVE', 'FAULTY');
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        CREATE TYPE "TripStatus" AS ENUM ('ONGOING', 'COMPLETED', 'CANCELLED');
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      DO $$ BEGIN
+        CREATE TYPE "GeofenceType" AS ENUM ('POLYGON', 'CIRCLE');
+      EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+      CREATE TABLE IF NOT EXISTS "Company" (
+        "id" TEXT PRIMARY KEY,
+        "name" TEXT NOT NULL,
+        "email" TEXT UNIQUE NOT NULL,
+        "address" TEXT,
+        "phone" TEXT,
+        "settings" JSONB,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "User" (
+        "id" TEXT PRIMARY KEY,
+        "companyId" TEXT REFERENCES "Company"("id") ON DELETE CASCADE,
+        "name" TEXT NOT NULL,
+        "email" TEXT UNIQUE NOT NULL,
+        "password" TEXT NOT NULL,
+        "role" "RoleEnum" NOT NULL DEFAULT 'MANAGER',
+        "isActive" BOOLEAN NOT NULL DEFAULT TRUE,
+        "phone" TEXT,
+        "profileImage" TEXT,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "Driver" (
+        "id" TEXT PRIMARY KEY,
+        "companyId" TEXT NOT NULL REFERENCES "Company"("id") ON DELETE CASCADE,
+        "name" TEXT NOT NULL,
+        "licenseNumber" TEXT UNIQUE NOT NULL,
+        "contactInfo" TEXT,
+        "isActive" BOOLEAN NOT NULL DEFAULT FALSE,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "GpsDevice" (
+        "id" TEXT PRIMARY KEY,
+        "companyId" TEXT NOT NULL REFERENCES "Company"("id") ON DELETE CASCADE,
+        "imei" TEXT UNIQUE NOT NULL,
+        "deviceModel" TEXT,
+        "simNumber" TEXT,
+        "status" "DeviceStatus" NOT NULL DEFAULT 'ACTIVE',
+        "lastSeen" TIMESTAMP,
+        "lastLatitude" DOUBLE PRECISION,
+        "lastLongitude" DOUBLE PRECISION,
+        "lastSpeed" DOUBLE PRECISION,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "Vehicle" (
+        "id" TEXT PRIMARY KEY,
+        "companyId" TEXT NOT NULL REFERENCES "Company"("id") ON DELETE CASCADE,
+        "driverId" TEXT REFERENCES "Driver"("id") ON DELETE SET NULL,
+        "gpsDeviceId" TEXT UNIQUE REFERENCES "GpsDevice"("id") ON DELETE SET NULL,
+        "vehicleNumber" TEXT UNIQUE NOT NULL,
+        "type" TEXT,
+        "model" TEXT,
+        "status" "VehicleStatus" NOT NULL DEFAULT 'OFFLINE',
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "VehicleLocation" (
+        "id" TEXT PRIMARY KEY,
+        "vehicleId" TEXT NOT NULL REFERENCES "Vehicle"("id") ON DELETE CASCADE,
+        "latitude" DOUBLE PRECISION NOT NULL,
+        "longitude" DOUBLE PRECISION NOT NULL,
+        "speed" DOUBLE PRECISION NOT NULL DEFAULT 0,
+        "heading" DOUBLE PRECISION NOT NULL DEFAULT 0,
+        "altitude" DOUBLE PRECISION NOT NULL DEFAULT 0,
+        "battery" DOUBLE PRECISION,
+        "ignitionStatus" BOOLEAN NOT NULL DEFAULT FALSE,
+        "timestamp" TIMESTAMP NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS "Trip" (
+        "id" TEXT PRIMARY KEY,
+        "vehicleId" TEXT NOT NULL REFERENCES "Vehicle"("id") ON DELETE CASCADE,
+        "startLocation" JSONB,
+        "endLocation" JSONB,
+        "distance" DOUBLE PRECISION NOT NULL DEFAULT 0,
+        "duration" INTEGER NOT NULL DEFAULT 0,
+        "status" "TripStatus" NOT NULL DEFAULT 'ONGOING',
+        "startTime" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "endTime" TIMESTAMP,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "Alert" (
+        "id" TEXT PRIMARY KEY,
+        "vehicleId" TEXT NOT NULL REFERENCES "Vehicle"("id") ON DELETE CASCADE,
+        "type" TEXT NOT NULL,
+        "message" TEXT NOT NULL,
+        "isRead" BOOLEAN NOT NULL DEFAULT FALSE,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "Geofence" (
+        "id" TEXT PRIMARY KEY,
+        "companyId" TEXT NOT NULL REFERENCES "Company"("id") ON DELETE CASCADE,
+        "name" TEXT NOT NULL,
+        "type" "GeofenceType" NOT NULL,
+        "coordinates" JSONB NOT NULL,
+        "radius" DOUBLE PRECISION,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+    `);
+
     // 1. GpsDevice Columns
     await pool.query(`
       ALTER TABLE "GpsDevice" 
@@ -41,9 +175,29 @@ const runStartupMigrations = async () => {
       ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT FALSE;
     `);
 
-    // 4. VehicleStatus Enum Values
+    // 4. RoleEnum & VehicleStatus Enum Values
+    try {
+      await pool.query(`ALTER TYPE "RoleEnum" ADD VALUE IF NOT EXISTS 'BOOKING_AGENT'`);
+    } catch (err: any) {
+      if (!err.message.includes('already exists')) {
+        try {
+          await pool.query(`ALTER TYPE "RoleEnum" ADD VALUE 'BOOKING_AGENT'`);
+        } catch (e: any) {}
+      }
+    }
+
+    // Add phone & profileImage column to User table if not exists
+    await pool.query(`
+      ALTER TABLE "User" 
+      ADD COLUMN IF NOT EXISTS "phone" TEXT,
+      ADD COLUMN IF NOT EXISTS "profileImage" TEXT;
+    `);
+
     const newStatuses = ["Moving", "Stopped", "Idle", "Inactive", "No data", "Overspeed"];
     for (const status of newStatuses) {
+      try {
+        await pool.query(`ALTER TYPE "RoleEnum" ADD VALUE '${status}'`);
+      } catch (err: any) {}
       try {
         await pool.query(`ALTER TYPE "VehicleStatus" ADD VALUE '${status}'`);
         console.log(`[DB] Added enum value: ${status}`);
