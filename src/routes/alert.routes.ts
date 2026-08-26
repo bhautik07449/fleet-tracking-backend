@@ -9,7 +9,7 @@ const router = Router();
 router.use(authenticate);
 
 // View alerts
-router.get('/', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER']), alertController.getAlerts);
+router.get('/', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER', 'BOOKING_AGENT']), alertController.getAlerts);
 
 // Manage alerts
 router.post('/', authorize(['COMPANY_OWNER', 'MANAGER']), alertController.createManualAlert);

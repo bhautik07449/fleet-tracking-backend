@@ -9,8 +9,8 @@ const router = Router();
 router.use(authenticate);
 
 // View geofences
-router.get('/', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER']), geofenceController.getGeofences);
-router.get('/:id', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER']), geofenceController.getGeofence);
+router.get('/', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER', 'BOOKING_AGENT']), geofenceController.getGeofences);
+router.get('/:id', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER', 'BOOKING_AGENT']), geofenceController.getGeofence);
 
 // Manage geofences
 router.post('/', authorize(['COMPANY_OWNER', 'MANAGER']), geofenceController.createGeofence);

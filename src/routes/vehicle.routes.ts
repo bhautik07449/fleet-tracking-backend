@@ -9,9 +9,9 @@ const router = Router();
 router.use(authenticate);
 
 // List and View vehicles can be done by MANAGER, COMPANY_OWNER, and DRIVER
-router.get('/', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER']), vehicleController.getVehicles);
-router.get('/:id', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER']), vehicleController.getVehicle);
-router.get('/:id/history', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER']), vehicleController.getVehicleHistory);
+router.get('/', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER', 'BOOKING_AGENT']), vehicleController.getVehicles);
+router.get('/:id', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER', 'BOOKING_AGENT']), vehicleController.getVehicle);
+router.get('/:id/history', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER', 'BOOKING_AGENT']), vehicleController.getVehicleHistory);
 
 // Create, Update, Delete vehicles can only be done by MANAGER and COMPANY_OWNER
 router.post('/', authorize(['COMPANY_OWNER', 'MANAGER']), vehicleController.createVehicle);

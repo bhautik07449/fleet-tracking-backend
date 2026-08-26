@@ -9,6 +9,6 @@ const router = Router();
 router.use(authenticate);
 
 // View metrics
-router.get('/', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER']), dashboardController.getMetrics);
+router.get('/', authorize(['COMPANY_OWNER', 'MANAGER', 'DRIVER', 'BOOKING_AGENT']), dashboardController.getMetrics);
 
 export default router;
